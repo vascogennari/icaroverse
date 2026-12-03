@@ -980,7 +980,7 @@ def compute_SNR(pars, m1s, m2s, zs, m1d, m2d, dL, save_strain=False, other_param
     # Use the quadrupole inspiral approximation to compute the SNR.
     elif pars['SNR-method'] == 'proxy':
 
-        print(f'\n * Computing the SNR with the inspiral leading order approximation')
+        print(f'\n * Computing the SNR with the inspiral leading order approximation.')
 
         theta        = icarosim.rvs_theta(N_events, 0., 1.4, pars['snr-proxy-theta-path']) # Average on extrinsic parameters.
         SNR, _, _    = icarosim.snr_samples(
@@ -994,7 +994,6 @@ def compute_SNR(pars, m1s, m2s, zs, m1d, m2d, dL, save_strain=False, other_param
         idx_softcut  = icarosim.snr_and_freq_cut(m1s, m2s, zs, SNR, snrthr = pars['SNR-soft-cut'], fgw_cut = pars['snr-proxy-fgw-cut'])
         additional_parameters = {}
 
-
     # Use the flat PSD to compute the SNR.
     elif pars['SNR-method'] == 'flat-PSD':
 
@@ -1004,10 +1003,10 @@ def compute_SNR(pars, m1s, m2s, zs, m1d, m2d, dL, save_strain=False, other_param
         idx_softcut  = icarosim.snr_cut_flat(SNR, snrthr = pars['SNR-soft-cut'])
         additional_parameters = {}
 
-    # Use lisabeta to compute the SNR for LISA interferometer
+    # Use lisabeta to compute the SNR for LISA MBHBs
     elif pars['SNR-method'] == 'lisabeta':
 
-        print('\n * Computing the SNR with lisabeta')
+        print('\n * Computing the SNR with lisabeta for MBHBs.')
 
         try:
             ldp = snr_computation.LisabetaDetectionPipeline(m1d, m1d/m2d, dL, Tobs = pars['observation-time'])
@@ -1017,6 +1016,20 @@ def compute_SNR(pars, m1s, m2s, zs, m1d, m2d, dL, save_strain=False, other_param
             idx_softcut  = ldp.cut_SNR(snr_thr=pars['SNR-soft-cut'])
         except AttributeError:
             raise ImportError("Please make sure lisabeta is properly installed if you wish to use it for SNR computation. (See https://pypi.org/project/lisabeta/)")
+
+    # Use poplar to compute the SNR for LISA EMRIs
+    elif pars['SNR-method'] == 'poplar':
+
+        print('\n * Computing the SNR with poplar for EMRIs.')
+
+        try:
+            pdp = snr_computation.PoplarDetectionPipeline(m1d, m2d, dL, pars['poplar-interpolant-path'])
+            additional_parameters = pdp.draw_additional_parameters()
+            SNR = pdp.compute_optimal_SNR()
+            idx_detected = pdp.cut_SNR(snr_thr=pars['SNR-cut'])
+            idx_softcut  = pdp.cut_SNR(snr_thr=pars['SNR-soft-cut'])
+        except AttributeError:
+            raise ImportError("Please make sure poplar is properly installed if you wish to use it for SNR computation. (See https://pypi.org/project/poplar/)") 
 
     else:
         raise ValueError('Unknown method to compute the SNR. Exiting...')

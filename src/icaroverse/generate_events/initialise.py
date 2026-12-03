@@ -51,6 +51,8 @@ def InitialiseOptions(Config):
         'icarogw-sim-mass-model'        : 'PowerLawPeak',
         'icarogw-sim-draw-dL'           : 'uniform-dL',
 
+        'poplar-interpolant-path'       : None,
+
         # Model
         'model-primary'                 : 'PowerLaw-Gaussian',                     
         'model-secondary'               : 'MassRatio-Gaussian',
@@ -100,7 +102,7 @@ def InitialiseOptions(Config):
             except: pass
 
         # SNR-options
-        if (key == 'snr-bilby-waveform') or (key == 'snr-proxy-theta-path') or (key == 'icarogw-sim-mass-model') or (key == 'icarogw-sim-draw-dL') or (key == 'spacing'): 
+        if (key == 'snr-bilby-waveform') or (key == 'snr-proxy-theta-path') or (key == 'icarogw-sim-mass-model') or (key == 'icarogw-sim-draw-dL') or (key == 'spacing') or (key == 'poplar-interpolant-path'): 
             try: input_pars[key] = Config.get('snr-options', key)
             except: pass
         if (key == 'snr-bilby-reference-frequency') or (key == 'snr-bilby-sampling-frequency') or (key == 'snr-proxy-SNR-reference') or (key == 'snr-proxy-dL-reference') or (key == 'snr-proxy-Mc-reference') or (key == 'snr-proxy-fgw-cut'):
@@ -403,6 +405,8 @@ usage = """
         use-icarogw-sim-inj           [bool ]  Flag to use the ICAROGW simulation script to generate the injections. Default: 0.
         icarogw-sim-mass-model        [str  ]  Mass model used to generate the injections with the ICAROGW simulation script. The only mass models available with this method are: 'PowerLaw', 'PowerLawPeak', 'MultiPeak'. Default: 'PowerLawPeak'.
         icarogw-sim-draw-dL           [str  ]  Method used to draw the luminosity distance samples. Options: 'uniform-dL' (uniform in luminosity distance), 'uniform-z' (uniform in redshift), 'uniform-volume' (uniform in comoving volume). Default: 'uniform-dL'.
+
+        poplar-interpolant-path       [str  ]  Path to the poplar interpolant file for fast EMRI SNR calculation. Please make sure that its format is compatible with the expected input. Default: None.
 
     # ----- #
     # model #

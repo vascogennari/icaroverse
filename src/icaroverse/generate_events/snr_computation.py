@@ -480,11 +480,11 @@ class BilbyDetectionPipeline():
 # -------------------------------------------------------------------------- #
 
 try:
-    import lisabeta.lisa.lisa as lisa
+    import lisabeta.lisa.lisa as lisabeta
 
     class LisabetaDetectionPipeline():
         '''
-        Class to compute SNR & draw missing single event parameters using lisabeta.
+        Class to compute MBHB SNR & draw missing single event parameters using lisabeta.
         '''
         def __init__(self, m1d, q, dL, Tobs = 4.):
 
@@ -612,7 +612,7 @@ try:
                 }
                 
                 # Generate the waveform
-                tdi_signal = lisa.GenerateLISATDISignal_SMBH(params, **waveform_params)
+                tdi_signal = lisabeta.GenerateLISATDISignal_SMBH(params, **waveform_params)
                 SNR.append(tdi_signal['SNR'])
                 i += 1
 
@@ -631,3 +631,105 @@ try:
 
 except (ModuleNotFoundError, ImportError):
     logging.warning("Failed to import lisabeta. (See https://pypi.org/project/lisabeta/)")
+
+
+try:
+    from poplar.nn.networks import load_model
+    from scipy.stats import truncnorm
+    import torch
+
+    class PoplarDetectionPipeline():
+        '''
+        Class to compute EMRI SNR & draw missing single event parameters using poplar.
+        '''
+        def __init__(self, m1d, m2d, dL, model_path):
+
+            self.m1d = np.asarray(m1d).reshape(-1)
+            self.m2d = np.asarray(m2d).reshape(-1)
+            self.dL = np.asarray(dL).reshape(-1)
+
+            try:
+                self.model = load_model(str(model_path))
+                self.model.eval()
+            except Exception as e:
+                raise ValueError(
+                    "Poplar model for EMRI SNR computation not found."
+                ) from e
+
+        def draw_additional_parameters(self):
+
+            N = len(self.m1d)
+
+            # Required for how the catalogues are constructed
+            self.t_back = np.random.uniform(0., 10., N)
+
+            # EMRI parameters. These ranges are based
+            # on the EMRI population model considered.
+            self.a = np.random.uniform(0.96, 0.999, N)
+            self.e0 = np.random.uniform(0., 1., N)
+            self.Y0 = np.random.uniform(-1., 1., N)
+
+            # Truncated normal distribution for p0
+            mean, sigma = 13., 13.
+            a_trunc = (3.5 - mean) / sigma
+
+            self.p0 = truncnorm.rvs(
+                a_trunc, np.inf,
+                loc=mean, scale=sigma, size=N
+            )
+
+            return {
+                't_back': self.t_back,
+                'a': self.a,
+                'e0': self.e0,
+                'Y0': self.Y0,
+                'p0': self.p0
+            }
+
+        def wrap_model_inputs(self):
+
+            x = np.column_stack((
+                self.m1d, self.m2d, self.a, self.e0,
+                self.p0, self.Y0, self.t_back
+            ))
+
+            # Logarithmic mass transformation used in training
+            x[:, :2] = np.log10(x[:, :2])
+
+            return torch.as_tensor(x, dtype=torch.float32)
+
+        def compute_optimal_SNR(self):
+
+            x = self.wrap_model_inputs()
+            dl = torch.as_tensor(self.dL, dtype=torch.float32)
+            n = len(x)
+
+            if n == 1:
+                x, dl = x.repeat(2, 1), dl.repeat(2)
+
+            with torch.no_grad():
+                out = self.model.run_on_dataset(
+                    x,
+                    n_batches=1,
+                    luminosity_distances=dl
+                )
+
+            self.snr = (
+                out.detach().cpu().numpy().ravel()[:n]
+                if isinstance(out, torch.Tensor)
+                else np.asarray(out).ravel()[:n]
+            )
+
+            return self.snr
+
+        def cut_SNR(self, snr_thr = 20):
+            '''
+            Apply a cut in snr : snr > snrthr
+            Returns the indices of each event that fits the criterion.
+            '''
+            indices = np.where((self.snr >= snr_thr))[0]
+
+            return indices
+
+except (ModuleNotFoundError, ImportError):
+    logging.warning("Failed to import poplar. (See https://pypi.org/project/poplar/)")
